@@ -184,7 +184,7 @@ def predictor_page():
         st.markdown(f'<div class="tw"><table class="rt"><tr><th class="l"></th><th>{ui.esc(res["home_team"])}</th>'
                     f'<th>{ui.esc(res["away_team"])}</th></tr>{body}</table></div>'
                     '<p class="prose" style="margin-top:14px">The win/draw/loss figures come from a logistic-regression '
-                    'stack of a Random Forest (Elo, xG form and volatility) and an opponent-adjusted Poisson goal model. '
+                    'stack of XGBoost and a Random Forest (Elo, xG form and volatility) and an opponent-adjusted Poisson goal model. '
                     'The score grid uses Poisson goal rates solved to match those probabilities.</p>',
                     unsafe_allow_html=True)
     ui.footer(metrics)
@@ -240,12 +240,13 @@ def record_page():
     h = metrics.get("holdout")
     if h:
         st.markdown(f'<h2 class="sec">Holdout test: {h["test_season"]}</h2>', unsafe_allow_html=True)
-        beats = [k for k in ("random_forest", "poisson") if h["stack"]["log_loss"] < h[k]["log_loss"]]
-        verdict = {2: "The stack beats both of its inputs on log loss.",
-                   1: "The stack beats one of its two inputs on log loss.",
-                   0: "The stack does not beat either of its inputs on log loss."}[len(beats)]
-        names = [("Naive baseline", "null_baseline"), ("Random Forest alone", "random_forest"),
-                 ("Poisson model alone", "poisson"), ("Stack (deployed design)", "stack")]
+        inputs = [k for k in ("xgboost", "random_forest", "poisson") if k in h]
+        beats = [k for k in inputs if h["stack"]["log_loss"] < h[k]["log_loss"]]
+        verdict = (f"The stack beats all {len(inputs)} of its inputs on log loss." if len(beats) == len(inputs)
+                   else f"The stack beats {len(beats)} of its {len(inputs)} inputs on log loss.")
+        names = [(n, k) for n, k in [("Naive baseline", "null_baseline"), ("XGBoost alone", "xgboost"),
+                                     ("Random Forest alone", "random_forest"), ("Poisson model alone", "poisson"),
+                                     ("Stack (deployed design)", "stack")] if k in h]
         body = "".join(f'<tr><td class="l team">{n}</td><td>{h[k]["log_loss"]:.4f}</td><td>{h[k]["brier"]:.4f}</td></tr>'
                        for n, k in names)
         st.markdown(f'<div class="tw"><table class="rt"><tr><th class="l">Model</th><th>Log loss</th><th>Brier</th></tr>{body}'

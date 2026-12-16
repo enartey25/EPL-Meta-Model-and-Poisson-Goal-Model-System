@@ -15,7 +15,7 @@ Two audiences, weighted equally (confirmed):
 
 ## Product Purpose
 
-A live English Premier League forecasting system. For any fixture it gives win/draw/loss probabilities from a stacked model (Random Forest and an opponent-adjusted Poisson goal model, combined by a logistic-regression meta-learner). It also gives an exact-score grid and goal markets from Poisson rates implied by those probabilities. A scheduled pipeline refreshes the data, ratings and models every week. Success means fans get a clear forecast, and reviewers come away convinced the forecasts are honest and well calibrated.
+A live English Premier League forecasting system. For any fixture it gives win/draw/loss probabilities from a stacked model (XGBoost, a Random Forest and an opponent-adjusted Poisson goal model, combined by a logistic-regression meta-learner). It also gives an exact-score grid and goal markets from Poisson rates implied by those probabilities. A scheduled pipeline refreshes the data, ratings and models every week. Success means fans get a clear forecast, and reviewers come away convinced the forecasts are honest and well calibrated.
 
 ## Positioning
 

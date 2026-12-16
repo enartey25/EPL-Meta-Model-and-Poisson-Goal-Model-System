@@ -5,6 +5,12 @@ Understat (the original xG source, via ``understatapi``) has been offline
 site-wide, so xG now comes from FotMob's public match API. Fetched xG is cached
 in ``data/xg_fotmob.csv`` (committed), so a weekly run only requests matches
 played since the last run.
+
+Fallback: when FotMob refuses requests (it has returned HTTP 403 since December
+2026), fixtures are rebuilt from the committed ``data/matches.csv`` plus
+football-data.co.uk's upcoming-fixtures feed, cached xG is reused, and matches
+with no cached xG use goals as a stand-in. FotMob is tried first on every run,
+so the pipeline returns to full data automatically once it is reachable again.
 """
 import io
 import logging
@@ -24,7 +30,10 @@ logger = logging.getLogger(__name__)
 XG_CACHE = os.path.join(config.DATA_DIR, "xg_fotmob.csv")
 RESULT_COLS = ["Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG", "FTR",
                "HS", "AS", "HST", "AST", "HC", "AC", "HY", "AY", "HR", "AR"]
-MAX_MISSING_XG_SHARE = 0.02
+MAX_MISSING_XG_SHARE = 0.02           # with FotMob available
+FALLBACK_MAX_MISSING_XG_SHARE = 0.10  # FotMob unreachable: new matches have no xG
+MATCHES_CSV = os.path.join(config.DATA_DIR, "matches.csv")
+FD_FIXTURES_URL = "https://www.football-data.co.uk/fixtures.csv"
 
 
 def _get(url, params=None, retries=4, as_json=True):
@@ -138,26 +147,93 @@ def update_xg_cache(fixtures: pd.DataFrame) -> pd.DataFrame:
     return cache
 
 
+# ---------------------------------------------------------------- fallback
+def _synthetic_id(season, home, away) -> int:
+    """Stable negative id for a fixture FotMob never gave us (never clashes with real ids)."""
+    import zlib
+    return -int(zlib.crc32(f"{season}|{home}|{away}".encode()))
+
+
+def fallback_fixtures(results: pd.DataFrame, current_season: str) -> pd.DataFrame:
+    """Fixture table without FotMob: played matches from the committed matches.csv
+    (keeping their FotMob ids, rounds and kick-off dates), results newer than that
+    file, and upcoming Premier League fixtures from football-data.co.uk."""
+    cols = ["fotmob_id", "season", "round", "kickoff_utc", "HomeTeam", "AwayTeam", "finished"]
+    known = pd.read_csv(MATCHES_CSV) if os.path.exists(MATCHES_CSV) else pd.DataFrame(columns=cols)
+    known = known.assign(kickoff_utc=pd.to_datetime(known["Date"], utc=True) if len(known) else [], finished=True)
+    known = known[cols]
+
+    key = ["season", "HomeTeam", "AwayTeam"]
+    new = results.merge(known[key], on=key, how="left", indicator=True)
+    new = new[new["_merge"] == "left_only"]
+    last_round = known.loc[known["season"] == current_season, "round"].max()
+    last_round = 0 if pd.isna(last_round) else int(last_round)
+    new_rows = pd.DataFrame({
+        "fotmob_id": [_synthetic_id(*k) for k in new[key].itertuples(index=False)],
+        "season": new["season"].values, "round": np.nan,
+        "kickoff_utc": pd.to_datetime(new["Date"], utc=True).values, "HomeTeam": new["HomeTeam"].values,
+        "AwayTeam": new["AwayTeam"].values, "finished": True})
+
+    up_rows = pd.DataFrame(columns=cols)
+    try:
+        fd = pd.read_csv(io.StringIO(_get(FD_FIXTURES_URL, as_json=False)), encoding="latin-1")
+        fd = fd[fd["Div"] == "E0"].copy()
+        if len(fd):
+            fd["HomeTeam"], fd["AwayTeam"] = normalize_team_names(fd["HomeTeam"]), normalize_team_names(fd["AwayTeam"])
+            ko = pd.to_datetime(fd["Date"] + " " + fd["Time"].fillna("15:00"), dayfirst=True)
+            fd["kickoff_utc"] = ko.dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="shift_forward").dt.tz_convert("UTC")
+            fd = fd.sort_values("kickoff_utc").reset_index(drop=True)
+            played_since = len(new_rows[new_rows["season"] == current_season])
+            up_rows = pd.DataFrame({
+                "fotmob_id": [_synthetic_id(current_season, h, a) for h, a in zip(fd["HomeTeam"], fd["AwayTeam"])],
+                "season": current_season,
+                # Approximate gameweek: 10 fixtures per round after the last known one
+                "round": last_round + 1 + (played_since + np.arange(len(fd))) // 10,
+                "kickoff_utc": fd["kickoff_utc"].values, "HomeTeam": fd["HomeTeam"].values,
+                "AwayTeam": fd["AwayTeam"].values, "finished": False})
+    except Exception as e:  # the forecast list is optional; training still works without it
+        logger.warning(f"Upcoming fixtures unavailable from football-data.co.uk ({e})")
+
+    fx = pd.concat([known, new_rows, up_rows], ignore_index=True)
+    fx["kickoff_utc"] = pd.to_datetime(fx["kickoff_utc"], utc=True)
+    fx["finished"] = fx["finished"].astype(bool)
+    fx["fotmob_id"] = fx["fotmob_id"].astype("int64")
+    fx = fx.sort_values("kickoff_utc").drop_duplicates(key, keep="first")
+    logger.warning(f"FotMob fallback: {len(known)} known + {len(new_rows)} new played + "
+                   f"{len(up_rows)} upcoming fixtures")
+    return fx.reset_index(drop=True)
+
+
 # ---------------------------------------------------------------- merge
 def load_match_data(today=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Returns (played matches with xG, all FotMob fixtures)."""
     years = list(range(config.FIRST_SEASON_START, config.current_season_start(today) + 1))
     results = fetch_results(years)
-    fixtures = fetch_fotmob_fixtures(years)
+    current = config.season_label(years[-1])
+    try:
+        fixtures = fetch_fotmob_fixtures(years)
+        fotmob_ok = True
+    except RuntimeError as e:
+        logger.warning(f"FotMob unavailable ({e}); running in fallback mode")
+        fixtures = fallback_fixtures(results, current)
+        fotmob_ok = False
 
     unknown = (set(fixtures["HomeTeam"]) | set(fixtures["AwayTeam"])) - (set(results["HomeTeam"]) | set(results["AwayTeam"]))
-    current = config.season_label(years[-1])
     unknown_played = unknown & set(fixtures.loc[fixtures["finished"] & (fixtures["season"] != current), "HomeTeam"])
     if unknown_played:
         raise RuntimeError(f"FotMob team names with no football-data match (add to TEAM_NAME_ALIASES): {sorted(unknown_played)}")
 
-    xg = update_xg_cache(fixtures)
+    if fotmob_ok:
+        xg = update_xg_cache(fixtures)
+    else:
+        xg = pd.read_csv(XG_CACHE) if os.path.exists(XG_CACHE) else pd.DataFrame(columns=["fotmob_id", "home_xG", "away_xG"])
     fx = fixtures.merge(xg, on="fotmob_id", how="left")
     df = results.merge(fx[["season", "HomeTeam", "AwayTeam", "fotmob_id", "round", "home_xG", "away_xG"]],
                        on=["season", "HomeTeam", "AwayTeam"], how="left", validate="one_to_one")
 
     missing = df["home_xG"].isna() | df["away_xG"].isna()
-    if missing.mean() > MAX_MISSING_XG_SHARE:
+    max_missing = MAX_MISSING_XG_SHARE if fotmob_ok else FALLBACK_MAX_MISSING_XG_SHARE
+    if missing.mean() > max_missing:
         raise RuntimeError(f"{missing.sum()} of {len(df)} matches have no xG; refusing to train on a proxy. "
                            f"Examples:\n{df.loc[missing, ['Date', 'HomeTeam', 'AwayTeam']].head(10)}")
     if missing.any():
