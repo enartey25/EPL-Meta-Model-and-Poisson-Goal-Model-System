@@ -168,6 +168,9 @@ def fallback_fixtures(results: pd.DataFrame, current_season: str) -> pd.DataFram
     new = new[new["_merge"] == "left_only"]
     last_round = known.loc[known["season"] == current_season, "round"].max()
     last_round = 0 if pd.isna(last_round) else int(last_round)
+    # Matches added in fallback mode have no round; 10 fixtures make a gameweek
+    n_cur = int((known["season"] == current_season).sum() + (new["season"] == current_season).sum())
+    last_round = max(last_round, -(-n_cur // 10))
     new_rows = pd.DataFrame({
         "fotmob_id": [_synthetic_id(*k) for k in new[key].itertuples(index=False)],
         "season": new["season"].values, "round": np.nan,
@@ -177,18 +180,19 @@ def fallback_fixtures(results: pd.DataFrame, current_season: str) -> pd.DataFram
     up_rows = pd.DataFrame(columns=cols)
     try:
         fd = pd.read_csv(io.StringIO(_get(FD_FIXTURES_URL, as_json=False)), encoding="latin-1")
+        # The feed starts with a UTF-8 byte-order mark; strip it (and stray spaces) from the headers
+        fd.columns = fd.columns.str.replace("^(﻿|ï»¿)", "", regex=True).str.strip()
         fd = fd[fd["Div"] == "E0"].copy()
         if len(fd):
             fd["HomeTeam"], fd["AwayTeam"] = normalize_team_names(fd["HomeTeam"]), normalize_team_names(fd["AwayTeam"])
             ko = pd.to_datetime(fd["Date"] + " " + fd["Time"].fillna("15:00"), dayfirst=True)
             fd["kickoff_utc"] = ko.dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="shift_forward").dt.tz_convert("UTC")
             fd = fd.sort_values("kickoff_utc").reset_index(drop=True)
-            played_since = len(new_rows[new_rows["season"] == current_season])
             up_rows = pd.DataFrame({
                 "fotmob_id": [_synthetic_id(current_season, h, a) for h, a in zip(fd["HomeTeam"], fd["AwayTeam"])],
                 "season": current_season,
                 # Approximate gameweek: 10 fixtures per round after the last known one
-                "round": last_round + 1 + (played_since + np.arange(len(fd))) // 10,
+                "round": last_round + 1 + np.arange(len(fd)) // 10,
                 "kickoff_utc": fd["kickoff_utc"].values, "HomeTeam": fd["HomeTeam"].values,
                 "AwayTeam": fd["AwayTeam"].values, "finished": False})
     except Exception as e:  # the forecast list is optional; training still works without it
