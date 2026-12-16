@@ -182,7 +182,10 @@ def fallback_fixtures(results: pd.DataFrame, current_season: str) -> pd.DataFram
         fd = pd.read_csv(io.StringIO(_get(FD_FIXTURES_URL, as_json=False)), encoding="latin-1")
         # The feed starts with a UTF-8 byte-order mark; strip it (and stray spaces) from the headers
         fd.columns = fd.columns.str.replace("^(﻿|ï»¿)", "", regex=True).str.strip()
+        divs = sorted(fd["Div"].dropna().unique())
         fd = fd[fd["Div"] == "E0"].copy()
+        if fd.empty:
+            logger.info(f"football-data.co.uk fixtures feed has no Premier League rows yet (divisions listed: {divs})")
         if len(fd):
             fd["HomeTeam"], fd["AwayTeam"] = normalize_team_names(fd["HomeTeam"]), normalize_team_names(fd["AwayTeam"])
             ko = pd.to_datetime(fd["Date"] + " " + fd["Time"].fillna("15:00"), dayfirst=True)
