@@ -11,7 +11,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(PROJECT_ROOT, "data")
 ASSETS_PATH = os.path.join(PROJECT_ROOT, "epl_predictor_assets.pkl")
 
-ASSET_FORMAT_VERSION = 2  # bump when the asset layout changes; forces a retrain
+ASSET_FORMAT_VERSION = 3  # bump when the asset layout changes; forces a retrain
 
 FIRST_SEASON_START = 2022
 
@@ -51,7 +51,9 @@ FORM_WINDOW = 5
 DEFAULT_LEAGUE_XG = 1.35
 
 FINAL_FEATURES = [
-    "Net_Elo_Advantage", "HomeTeam", "AwayTeam",
+    # Team names are NOT model inputs: they are only used to look up each club's
+    # Elo, rolling xG and variance history (and the Poisson strengths).
+    "Net_Elo_Advantage",
     "Net_Elo_Variance_Diff", "Net_xG_Form", "Net_xG_Variance_Diff",
     "Attack_Defence_Mismatch", "Reverse_Mismatch",
     "Home_Rolling_xG_For", "Home_Rolling_xG_Against",
@@ -67,10 +69,20 @@ PRIOR_HOME, PRIOR_AWAY = 1.5, 1.2
 MAX_GOALS = 10
 
 # ---------------------------------------------------------------- models
-RF_PARAMS = dict(n_estimators=443, max_depth=3, min_samples_split=10, min_samples_leaf=7,
-                 max_features="sqrt", class_weight=None, criterion="log_loss",
-                 random_state=42, n_jobs=-1)
-META_INPUTS = ("rf", "poisson")   # selected out-of-fold on 2024/25 (0.9803 vs 0.9933 for xgb+rf)
+# Heavily regularised base models (tuned with TimeSeriesSplit on 2022/23-2023/24
+# over deliberately restrictive search spaces). PCA at 95% / 98% variance was
+# tested and rejected: it raised validation log loss for every model.
+XGB_PARAMS = dict(objective="multi:softprob", eval_metric="mlogloss", tree_method="hist",
+                  n_estimators=257, learning_rate=0.010517837998251126, max_depth=2,
+                  min_child_weight=28, gamma=2.823351567355379,
+                  subsample=0.7887945244033775, colsample_bytree=0.7903408317850139,
+                  reg_alpha=1.3592365321959397, reg_lambda=10.789021973257057,
+                  random_state=42, n_jobs=-1)
+RF_PARAMS = dict(n_estimators=658, max_depth=3, min_samples_split=53, min_samples_leaf=45,
+                 max_features=0.3, max_samples=0.704314019446759, class_weight=None,
+                 criterion="log_loss", random_state=42, n_jobs=-1)
+META_INPUTS = ("xgb", "rf", "poisson")   # selected out-of-fold on 2024/25 (0.9806)
+META_C_GRID = (0.001, 1.0)               # meta-learner L2 strength searched in this range only
 META_TRANSFORM = "prob"
 MIN_PRIOR_SEASONS_FOR_META = 2    # walk-forward: base model needs >= 2 earlier seasons
 

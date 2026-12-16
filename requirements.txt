@@ -7,3 +7,4 @@ requests>=2.31
 # Pinned: the pickled models are built by the pipeline (GitHub Actions) and loaded
 # by the app, so both must use the same scikit-learn version.
 scikit-learn==1.7.2
+xgboost==3.0.5

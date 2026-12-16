@@ -90,18 +90,19 @@ def run(force_retrain=False, dry_run=False, retrain_threshold=config.RETRAIN_BAT
         retrain, why = _needs_retrain(existing, team_map, len(df), force_retrain, retrain_threshold)
         if retrain:
             logger.info(f"[3/6] Full retrain: {why}")
-            rf, meta, n_meta = fit_stack(df, dfp, seasons)
+            bases, meta, n_meta = fit_stack(df, dfp, seasons)
             trained_at, trained_count = now.isoformat(), len(df)
         else:
             logger.info(f"[3/6] Weekly state update: {why}")
-            rf, meta = existing["rf_model"], existing["meta_model"]
+            bases = {k: existing[f"{k}_model"] for k in ("xgb", "rf") if existing.get(f"{k}_model") is not None}
+            meta = existing["meta_model"]
             n_meta = existing.get("meta_training_rows")
             trained_at, trained_count = existing["trained_at"], existing["last_trained_count"]
 
         assets = {
             "format_version": config.ASSET_FORMAT_VERSION,
             "meta_model": meta, "meta_inputs": list(config.META_INPUTS), "meta_transform": config.META_TRANSFORM,
-            "rf_model": rf, "xgb_model": None,
+            "rf_model": bases.get("rf"), "xgb_model": bases.get("xgb"),
             "team_map": team_map, "state": state, "poisson_state": poisson_state,
             "elo_params": config.ELO_PARAMS, "window": config.FORM_WINDOW,
             "final_features": config.FINAL_FEATURES, "current_season": current_season,
