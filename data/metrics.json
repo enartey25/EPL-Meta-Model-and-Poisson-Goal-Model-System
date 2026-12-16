@@ -1,11 +1,12 @@
 {
-  "generated_at": "2026-11-25T13:46:56.358475+00:00",
-  "data_through": "2026-11-23",
+  "generated_at": "2026-12-16T22:41:09.153880+00:00",
+  "data_through": "2026-12-14",
   "current_season": "2026/27",
-  "matches": 1630,
-  "trained_at": "2026-11-14T01:18:05.650867+00:00",
-  "retrain_reason": "10 new matches since last retrain; next full retrain in 40",
+  "matches": 1670,
+  "trained_at": "2026-12-16T22:41:09.153880+00:00",
+  "retrain_reason": "forced",
   "meta_inputs": [
+    "xgb",
     "rf",
     "poisson"
   ],
@@ -21,9 +22,14 @@
       "brier": 0.6581336565096954,
       "n": 380
     },
+    "xgboost": {
+      "log_loss": 1.0369868744391673,
+      "brier": 0.6236150584109154,
+      "n": 380
+    },
     "random_forest": {
-      "log_loss": 1.035199150509987,
-      "brier": 0.6221228613136667,
+      "log_loss": 1.0394053649652075,
+      "brier": 0.6251224070448476,
       "n": 380
     },
     "poisson": {
@@ -32,16 +38,16 @@
       "n": 380
     },
     "stack": {
-      "log_loss": 1.0237921609939493,
-      "brier": 0.6160644982347762,
+      "log_loss": 1.0262389287590574,
+      "brier": 0.6178889023804324,
       "n": 380
     }
   },
   "track_record": {
     "2025/26": {
       "model": {
-        "log_loss": 1.0259120186211839,
-        "brier": 0.6178054114659505,
+        "log_loss": 1.0275178942494037,
+        "brier": 0.6191540540791941,
         "n": 380
       },
       "null_baseline": {
@@ -53,46 +59,46 @@
     },
     "2026/27": {
       "model": {
-        "log_loss": 1.0413271478179735,
-        "brier": 0.6243266828806329,
-        "n": 110
+        "log_loss": 1.044769629109068,
+        "brier": 0.6279951440412157,
+        "n": 150
       },
       "null_baseline": {
-        "log_loss": 1.07843096755096,
-        "brier": 0.6522239360362633,
-        "n": 110
+        "log_loss": 1.0913835167842596,
+        "brier": 0.6605062326869806,
+        "n": 150
       },
-      "favourite_hit_rate": 0.45454545454545453
+      "favourite_hit_rate": 0.4533333333333333
     }
   },
   "elo": {
-    "Crystal Palace": 1393.0,
-    "Arsenal": 1676.5,
-    "Fulham": 1473.9,
-    "Liverpool": 1572.7,
-    "Bournemouth": 1564.4,
-    "Aston Villa": 1527.7,
-    "Leeds": 1527.7,
+    "Crystal Palace": 1394.4,
+    "Arsenal": 1670.2,
+    "Fulham": 1451.4,
+    "Liverpool": 1557.5,
+    "Bournemouth": 1542.3,
+    "Aston Villa": 1540.1,
+    "Leeds": 1537.2,
     "Wolves": 1395.8,
-    "Newcastle": 1470.6,
-    "Nott'm Forest": 1446.6,
-    "Tottenham": 1462.1,
+    "Newcastle": 1497.5,
+    "Nott'm Forest": 1467.1,
+    "Tottenham": 1469.4,
     "Southampton": 1380.6,
-    "Everton": 1491.9,
-    "Chelsea": 1479.0,
+    "Everton": 1466.9,
+    "Chelsea": 1499.6,
     "Leicester": 1413.6,
-    "Brentford": 1524.1,
-    "Man United": 1491.8,
-    "Brighton": 1558.9,
+    "Brentford": 1560.0,
+    "Man United": 1455.5,
+    "Brighton": 1550.7,
     "West Ham": 1464.1,
-    "Man City": 1595.6,
+    "Man City": 1604.2,
     "Burnley": 1374.2,
     "Luton": 1438.0,
     "Sheffield United": 1421.1,
-    "Ipswich": 1398.1,
-    "Sunderland": 1455.3,
-    "Coventry": 1409.6,
-    "Hull": 1448.9
+    "Ipswich": 1366.3,
+    "Sunderland": 1449.1,
+    "Coventry": 1390.3,
+    "Hull": 1498.8
   },
-  "xg_proxy_matches": 0
+  "xg_proxy_matches": 40
 }
