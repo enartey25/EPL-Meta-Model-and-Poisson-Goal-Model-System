@@ -19,6 +19,7 @@ TEAM_NAME_ALIASES = {
     "Fulham FC": "Fulham", "Hull City": "Hull", "Ipswich Town": "Ipswich",
     "Leeds United": "Leeds", "Leicester City": "Leicester", "Liverpool FC": "Liverpool",
     "Luton Town": "Luton", "Manchester City": "Man City", "Manchester United": "Man United",
+    "Man Utd": "Man United",
     "Middlesbrough FC": "Middlesbrough", "Newcastle United": "Newcastle",
     "Norwich City": "Norwich", "Nottingham Forest": "Nott'm Forest", "Nottm Forest": "Nott'm Forest",
     "Sheffield Utd": "Sheffield United", "Sheffield United FC": "Sheffield United",

@@ -7,9 +7,10 @@ in ``data/xg_fotmob.csv`` (committed), so a weekly run only requests matches
 played since the last run.
 
 Fallback: when FotMob refuses requests (it has returned HTTP 403 since December
-2026), fixtures are rebuilt from the committed ``data/matches.csv`` plus
-football-data.co.uk's upcoming-fixtures feed, cached xG is reused, and matches
-with no cached xG use goals as a stand-in. FotMob is tried first on every run,
+2026), fixtures are rebuilt from the committed ``data/matches.csv`` plus the
+official Fantasy Premier League API (or football-data.co.uk's upcoming-fixtures
+feed if that fails too), cached xG is reused, and matches with no cached xG use
+goals as a stand-in. FotMob is tried first on every run,
 so the pipeline returns to full data automatically once it is reachable again.
 """
 import io
@@ -33,6 +34,7 @@ RESULT_COLS = ["Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG", "FTR",
 MAX_MISSING_XG_SHARE = 0.02           # with FotMob available
 FALLBACK_MAX_MISSING_XG_SHARE = 0.10  # FotMob unreachable: new matches have no xG
 MATCHES_CSV = os.path.join(config.DATA_DIR, "matches.csv")
+FPL_URL = "https://fantasy.premierleague.com/api"
 FD_FIXTURES_URL = "https://www.football-data.co.uk/fixtures.csv"
 
 
@@ -154,10 +156,28 @@ def _synthetic_id(season, home, away) -> int:
     return -int(zlib.crc32(f"{season}|{home}|{away}".encode()))
 
 
+def fetch_fpl_fixtures(current_season: str) -> pd.DataFrame:
+    """The current season's fixture list (gameweeks and kick-off times) from the
+    official Fantasy Premier League API."""
+    names = {t["id"]: t["name"] for t in _get(f"{FPL_URL}/bootstrap-static/")["teams"]}
+    fx = pd.DataFrame(_get(f"{FPL_URL}/fixtures/"))
+    fx = fx.dropna(subset=["event", "kickoff_time"])  # postponed matches have neither until rescheduled
+    kickoff = pd.to_datetime(fx["kickoff_time"], utc=True)
+    # Over the summer the API keeps last season's list until the new game opens
+    if fx.empty or config.season_label(config.current_season_start(kickoff.min().date())) != current_season:
+        raise RuntimeError(f"the API is not serving {current_season} yet")
+    return pd.DataFrame({
+        "round": fx["event"].astype(float), "kickoff_utc": kickoff,
+        "HomeTeam": normalize_team_names(fx["team_h"].map(names)),
+        "AwayTeam": normalize_team_names(fx["team_a"].map(names)),
+        "finished": fx["finished"].astype(bool) | fx["finished_provisional"].astype(bool)})
+
+
 def fallback_fixtures(results: pd.DataFrame, current_season: str) -> pd.DataFrame:
     """Fixture table without FotMob: played matches from the committed matches.csv
     (keeping their FotMob ids, rounds and kick-off dates), results newer than that
-    file, and upcoming Premier League fixtures from football-data.co.uk."""
+    file, and upcoming fixtures from the Fantasy Premier League API, or from
+    football-data.co.uk if that is unavailable."""
     cols = ["fotmob_id", "season", "round", "kickoff_utc", "HomeTeam", "AwayTeam", "finished"]
     known = pd.read_csv(MATCHES_CSV) if os.path.exists(MATCHES_CSV) else pd.DataFrame(columns=cols)
     known = known.assign(kickoff_utc=pd.to_datetime(known["Date"], utc=True) if len(known) else [], finished=True)
@@ -179,27 +199,44 @@ def fallback_fixtures(results: pd.DataFrame, current_season: str) -> pd.DataFram
 
     up_rows = pd.DataFrame(columns=cols)
     try:
-        fd = pd.read_csv(io.StringIO(_get(FD_FIXTURES_URL, as_json=False)), encoding="latin-1")
-        # The feed starts with a UTF-8 byte-order mark; strip it (and stray spaces) from the headers
-        fd.columns = fd.columns.str.replace("^(﻿|ï»¿)", "", regex=True).str.strip()
-        divs = sorted(fd["Div"].dropna().unique())
-        fd = fd[fd["Div"] == "E0"].copy()
-        if fd.empty:
-            logger.info(f"football-data.co.uk fixtures feed has no Premier League rows yet (divisions listed: {divs})")
-        if len(fd):
-            fd["HomeTeam"], fd["AwayTeam"] = normalize_team_names(fd["HomeTeam"]), normalize_team_names(fd["AwayTeam"])
-            ko = pd.to_datetime(fd["Date"] + " " + fd["Time"].fillna("15:00"), dayfirst=True)
-            fd["kickoff_utc"] = ko.dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="shift_forward").dt.tz_convert("UTC")
-            fd = fd.sort_values("kickoff_utc").reset_index(drop=True)
-            up_rows = pd.DataFrame({
-                "fotmob_id": [_synthetic_id(current_season, h, a) for h, a in zip(fd["HomeTeam"], fd["AwayTeam"])],
-                "season": current_season,
-                # Approximate gameweek: 10 fixtures per round after the last known one
-                "round": last_round + 1 + np.arange(len(fd)) // 10,
-                "kickoff_utc": fd["kickoff_utc"].values, "HomeTeam": fd["HomeTeam"].values,
-                "AwayTeam": fd["AwayTeam"].values, "finished": False})
-    except Exception as e:  # the forecast list is optional; training still works without it
-        logger.warning(f"Upcoming fixtures unavailable from football-data.co.uk ({e})")
+        fpl = fetch_fpl_fixtures(current_season)
+    except Exception as e:  # fall through to football-data.co.uk
+        logger.warning(f"Fantasy Premier League fixtures unavailable ({e}); trying football-data.co.uk")
+        fpl = None
+    if fpl is not None:
+        # Real gameweeks for matches that were added while FotMob was unreachable
+        rounds = fpl.set_index(["HomeTeam", "AwayTeam"])["round"].to_dict()
+        for played in (known, new_rows):
+            gap = played["round"].isna() & (played["season"] == current_season)
+            played.loc[gap, "round"] = [rounds.get(k, np.nan) for k in
+                                        zip(played.loc[gap, "HomeTeam"], played.loc[gap, "AwayTeam"])]
+        up_rows = fpl[~fpl["finished"]].assign(season=current_season)
+        up_rows["fotmob_id"] = [_synthetic_id(current_season, h, a)
+                                for h, a in zip(up_rows["HomeTeam"], up_rows["AwayTeam"])]
+        up_rows = up_rows[cols]
+    else:
+        try:
+            fd = pd.read_csv(io.StringIO(_get(FD_FIXTURES_URL, as_json=False)), encoding="latin-1")
+            # The feed starts with a UTF-8 byte-order mark; strip it (and stray spaces) from the headers
+            fd.columns = fd.columns.str.replace("^(﻿|ï»¿)", "", regex=True).str.strip()
+            divs = sorted(fd["Div"].dropna().unique())
+            fd = fd[fd["Div"] == "E0"].copy()
+            if fd.empty:
+                logger.info(f"football-data.co.uk fixtures feed has no Premier League rows yet (divisions listed: {divs})")
+            if len(fd):
+                fd["HomeTeam"], fd["AwayTeam"] = normalize_team_names(fd["HomeTeam"]), normalize_team_names(fd["AwayTeam"])
+                ko = pd.to_datetime(fd["Date"] + " " + fd["Time"].fillna("15:00"), dayfirst=True)
+                fd["kickoff_utc"] = ko.dt.tz_localize("Europe/London", ambiguous="NaT", nonexistent="shift_forward").dt.tz_convert("UTC")
+                fd = fd.sort_values("kickoff_utc").reset_index(drop=True)
+                up_rows = pd.DataFrame({
+                    "fotmob_id": [_synthetic_id(current_season, h, a) for h, a in zip(fd["HomeTeam"], fd["AwayTeam"])],
+                    "season": current_season,
+                    # Approximate gameweek: 10 fixtures per round after the last known one
+                    "round": last_round + 1 + np.arange(len(fd)) // 10,
+                    "kickoff_utc": fd["kickoff_utc"].values, "HomeTeam": fd["HomeTeam"].values,
+                    "AwayTeam": fd["AwayTeam"].values, "finished": False})
+        except Exception as e:  # the forecast list is optional; training still works without it
+            logger.warning(f"Upcoming fixtures unavailable from football-data.co.uk ({e})")
 
     fx = pd.concat([known, new_rows, up_rows], ignore_index=True)
     fx["kickoff_utc"] = pd.to_datetime(fx["kickoff_utc"], utc=True)

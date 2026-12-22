@@ -65,8 +65,10 @@ def fixtures_page():
                     'when the pipeline next runs after fixtures are published.</p>', unsafe_allow_html=True)
     else:
         rnd = upcoming["round"].iloc[0]
-        first, last = upcoming["kickoff_utc"].min().tz_convert(UK), upcoming["kickoff_utc"].max().tz_convert(UK)
-        span = first.strftime("%d %b") if first.date() == last.date() else f"{first.strftime('%d')}–{last.strftime('%d %b %Y')}"
+        kickoffs = upcoming.loc[upcoming["round"] == rnd, "kickoff_utc"]
+        first, last = kickoffs.min().tz_convert(UK), kickoffs.max().tz_convert(UK)
+        start = first.strftime("%d" if (first.year, first.month) == (last.year, last.month) else "%d %b")
+        span = first.strftime("%d %b") if first.date() == last.date() else f"{start}–{last.strftime('%d %b %Y')}"
         issued = pd.Timestamp(metrics.get("generated_at", pd.Timestamp.now(tz="UTC"))).tz_convert(UK).strftime("%d %b %Y")
         st.markdown(f'<h1 class="pg">Gameweek {int(rnd)}</h1><p class="pgsub">{span} · issued {issued} · '
                     f'home / draw / away probabilities in %, and the single most likely score</p>', unsafe_allow_html=True)
@@ -74,7 +76,7 @@ def fixtures_page():
     def wallet(rows):
         return '<div class="wallet">' + "".join(
             ui.coupon(r.HomeTeam, r.AwayTeam, r.P_Home, r.P_Draw, r.P_Away,
-                      kickoff_label(r.kickoff_utc), f"No. {int(r.fotmob_id)}",
+                      kickoff_label(r.kickoff_utc), f"No. {abs(int(r.fotmob_id))}",
                       "Likely", r.Most_Likely_Score, f"{r.P_Most_Likely_Score * 100:.0f}%")
             for r in rows.itertuples()) + "</div>"
 
