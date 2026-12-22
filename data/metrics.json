@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-16T22:47:31.372253+00:00",
-  "data_through": "2026-12-14",
+  "generated_at": "2026-12-22T22:01:45.778392+00:00",
+  "data_through": "2026-12-21",
   "current_season": "2026/27",
-  "matches": 1670,
-  "trained_at": "2026-12-16T22:47:31.372253+00:00",
+  "matches": 1680,
+  "trained_at": "2026-12-22T22:01:45.778392+00:00",
   "retrain_reason": "forced",
   "meta_inputs": [
     "xgb",
@@ -38,16 +38,16 @@
       "n": 380
     },
     "stack": {
-      "log_loss": 1.0262389287877862,
-      "brier": 0.6178889023997767,
+      "log_loss": 1.026238928760859,
+      "brier": 0.61788890238164,
       "n": 380
     }
   },
   "track_record": {
     "2025/26": {
       "model": {
-        "log_loss": 1.027517894184584,
-        "brier": 0.6191540540328911,
+        "log_loss": 1.0275178942008059,
+        "brier": 0.6191540540444707,
         "n": 380
       },
       "null_baseline": {
@@ -59,46 +59,46 @@
     },
     "2026/27": {
       "model": {
-        "log_loss": 1.0447696291090525,
-        "brier": 0.6279951440412043,
-        "n": 150
+        "log_loss": 1.0361573963386759,
+        "brier": 0.6221883088123247,
+        "n": 160
       },
       "null_baseline": {
-        "log_loss": 1.0913835167842596,
-        "brier": 0.6605062326869806,
-        "n": 150
+        "log_loss": 1.085815856674992,
+        "brier": 0.6566542590027702,
+        "n": 160
       },
-      "favourite_hit_rate": 0.4533333333333333
+      "favourite_hit_rate": 0.4625
     }
   },
   "elo": {
-    "Crystal Palace": 1394.4,
-    "Arsenal": 1670.2,
-    "Fulham": 1451.4,
-    "Liverpool": 1557.5,
-    "Bournemouth": 1542.3,
-    "Aston Villa": 1540.1,
-    "Leeds": 1537.2,
+    "Crystal Palace": 1399.1,
+    "Arsenal": 1675.9,
+    "Fulham": 1441.3,
+    "Liverpool": 1567.4,
+    "Bournemouth": 1533.9,
+    "Aston Villa": 1556.5,
+    "Leeds": 1547.3,
     "Wolves": 1395.8,
-    "Newcastle": 1497.5,
-    "Nott'm Forest": 1467.1,
-    "Tottenham": 1469.4,
+    "Newcastle": 1518.5,
+    "Nott'm Forest": 1480.8,
+    "Tottenham": 1459.5,
     "Southampton": 1380.6,
-    "Everton": 1466.9,
-    "Chelsea": 1499.6,
+    "Everton": 1453.2,
+    "Chelsea": 1483.2,
     "Leicester": 1413.6,
-    "Brentford": 1560.0,
-    "Man United": 1455.5,
-    "Brighton": 1550.7,
+    "Brentford": 1539.0,
+    "Man United": 1449.8,
+    "Brighton": 1557.3,
     "West Ham": 1464.1,
-    "Man City": 1604.2,
+    "Man City": 1613.5,
     "Burnley": 1374.2,
     "Luton": 1438.0,
     "Sheffield United": 1421.1,
-    "Ipswich": 1366.3,
-    "Sunderland": 1449.1,
-    "Coventry": 1390.3,
-    "Hull": 1498.8
+    "Ipswich": 1359.7,
+    "Sunderland": 1444.4,
+    "Coventry": 1398.7,
+    "Hull": 1489.5
   },
-  "xg_proxy_matches": 40
+  "xg_proxy_matches": 50
 }
