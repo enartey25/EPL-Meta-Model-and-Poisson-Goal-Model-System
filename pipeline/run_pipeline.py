@@ -30,6 +30,8 @@ from pipeline.validate import parity_check, sanity_check_assets  # noqa: E402
 logger = logging.getLogger("pipeline")
 FORECAST_LOG = "forecast_log.csv"
 UPCOMING_WINDOW_DAYS = 10
+# Header written when no fixtures are published, so upcoming.csv is always a readable CSV
+UPCOMING_KEY_COLS = ["fotmob_id", "round", "kickoff_utc", "HomeTeam", "AwayTeam"]
 
 
 def _needs_retrain(existing, team_map, n_matches, force, threshold):
@@ -121,7 +123,7 @@ def run(force_retrain=False, dry_run=False, retrain_threshold=config.RETRAIN_BAT
         # 5. Upcoming fixtures
         logger.info("[5/6] Forecasting upcoming fixtures")
         up = _upcoming(fixtures, current_season, now)
-        upcoming = pd.DataFrame()
+        upcoming = pd.DataFrame(columns=UPCOMING_KEY_COLS)
         if not up.empty:
             fx = up[["HomeTeam", "AwayTeam", "season"]].reset_index(drop=True)
             outcomes, _ = iu.predict_outcomes(fx, assets)

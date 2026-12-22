@@ -22,7 +22,10 @@ def _csv(name: str, dates=()) -> pd.DataFrame:
     path = os.path.join(DATA_DIR, name)
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         return pd.DataFrame()
-    df = pd.read_csv(path)
+    try:
+        df = pd.read_csv(path)
+    except pd.errors.EmptyDataError:  # no header row, e.g. a week with no upcoming fixtures
+        return pd.DataFrame()
     for c in dates:
         if c in df.columns:
             df[c] = pd.to_datetime(df[c], utc=c.endswith("_utc"))
